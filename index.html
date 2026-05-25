@@ -2284,7 +2284,348 @@ function endTug(outcome, onKey) {
 }
 
 let playerProgress={xp:0,level:1,xpToNext:50,creatureBond:{venrik:0,zolvrak:0,grumbloch:0,echolis:0}};
--popup';
+
+// ══════════════════════════════════
+// ── MISSING CODE RESTORED ──
+// ══════════════════════════════════
+
+// ── CSS for combat effects, status icons, creature control popup, victory overlay ──
+(function(){
+  const s=document.createElement('style');
+  s.textContent=`
+    @keyframes fade-in { from{opacity:0;} to{opacity:1;} }
+    .screen-flash {
+      position:fixed;inset:0;z-index:200;
+      background:rgba(220,60,60,0.3);
+      animation:flash-out 0.6s ease forwards;
+      pointer-events:none;
+    }
+    @keyframes flash-out { from{opacity:1;} to{opacity:0;} }
+    .status-bar { display:flex; gap:4px; margin-top:4px; flex-wrap:wrap; }
+    .status-icon {
+      font-size:9px; padding:2px 6px; border-radius:2px;
+      border:1px solid rgba(255,255,255,0.1);
+      background:rgba(255,255,255,0.03);
+      display:inline-flex; align-items:center; gap:3px;
+      letter-spacing:1px;
+    }
+    .telegraph-box {
+      position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+      font-family:'Cinzel Decorative',serif; font-size:11px; letter-spacing:3px;
+      color:#ff6666; padding:8px 20px;
+      border:1px solid rgba(255,60,60,0.3);
+      background:rgba(80,0,0,0.7);
+      z-index:25; white-space:nowrap;
+      animation:warning-flash 0.5s ease-in-out infinite alternate;
+    }
+    .creature-aura {
+      position:absolute; bottom:-8px; left:50%; transform:translateX(-50%);
+      width:60px; height:20px; border-radius:50%;
+      filter:blur(8px); opacity:0.5; pointer-events:none;
+    }
+    .manual-cmd-btn {
+      background:linear-gradient(135deg,#2a1f0a,#4a3510,#2a1f0a);
+      color:var(--gold-light); border:1px solid var(--gold-dim);
+      font-family:'Cinzel Decorative',serif; font-size:7px; letter-spacing:2px;
+      padding:6px 10px; cursor:pointer; transition:all 0.2s; text-transform:uppercase;
+    }
+    .manual-cmd-btn:hover { border-color:var(--gold); box-shadow:0 0 12px rgba(201,168,76,0.2); }
+    .manual-cmd-btn.selected { border-color:var(--gold); box-shadow:0 0 16px rgba(201,168,76,0.4); background:linear-gradient(135deg,#3a2f1a,#5a4520,#3a2f1a); }
+    .float-dmg {
+      position:fixed; z-index:80; pointer-events:none;
+      font-family:'Cinzel Decorative',serif; font-size:18px; font-weight:700;
+      text-shadow:0 0 8px rgba(0,0,0,0.8);
+      animation:float-up 1s ease-out forwards;
+    }
+    @keyframes float-up { from{opacity:1;transform:translateY(0);} to{opacity:0;transform:translateY(-60px);} }
+    .creature-control-popup {
+      position:fixed;inset:0;z-index:150;
+      display:flex;align-items:center;justify-content:center;
+      background:rgba(6,3,16,0.88);backdrop-filter:blur(8px);
+    }
+    .ccp-panel {
+      background:linear-gradient(160deg,#120d1e,#0d0a18);
+      border:1px solid rgba(201,168,76,0.25);
+      box-shadow:0 0 60px rgba(139,92,246,0.15);
+      padding:40px 48px; text-align:center; position:relative;
+      min-width:320px;
+    }
+    .ccp-title {
+      font-family:'Cinzel Decorative',serif; font-size:14px; letter-spacing:4px;
+      color:var(--gold); margin-bottom:8px;
+    }
+    .ccp-sub {
+      font-size:13px; color:var(--text-dim); font-style:italic;
+      margin-bottom:16px; letter-spacing:1px;
+    }
+    .ccp-btns { display:flex; gap:16px; justify-content:center; }
+    .ccp-btn {
+      font-family:'Cinzel Decorative',serif; font-size:10px; letter-spacing:2px;
+      padding:12px 24px; cursor:pointer; transition:all 0.2s; text-transform:uppercase;
+      border:1px solid rgba(255,255,255,0.1); background:transparent; color:var(--text-dim);
+    }
+    .ccp-btn:hover { transform:translateY(-2px); }
+    .ccp-btn-yes { border-color:rgba(201,168,76,0.3); color:var(--gold-dim); }
+    .ccp-btn-yes:hover { border-color:var(--gold); color:var(--gold-light); box-shadow:0 0 20px rgba(201,168,76,0.15); }
+    .ccp-btn-no { border-color:rgba(139,92,246,0.3); color:#a78bfa; }
+    .ccp-btn-no:hover { border-color:rgba(139,92,246,0.5); color:#c4b5fd; box-shadow:0 0 20px rgba(139,92,246,0.15); }
+    .victory-overlay {
+      position:fixed;inset:0;z-index:200;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      background:rgba(6,3,16,0.92);backdrop-filter:blur(10px);
+      animation:fade-in 0.4s ease;
+    }
+    .vo-title {
+      font-family:'Cinzel Decorative',serif; font-size:24px; letter-spacing:6px;
+      color:var(--gold-light); margin-bottom:8px;
+      filter:drop-shadow(0 0 20px rgba(201,168,76,0.4));
+    }
+    .vo-sub { font-style:italic; font-size:14px; color:var(--text-dim); margin-bottom:28px; letter-spacing:2px; }
+    .vo-rewards {
+      display:flex; flex-direction:column; align-items:center; gap:10px;
+      border:1px solid rgba(201,168,76,0.15);
+      background:linear-gradient(160deg,rgba(255,255,255,0.02),transparent);
+      padding:28px 40px; min-width:300px;
+    }
+    .vo-reward-row { display:flex; justify-content:space-between; width:100%; gap:20px; }
+    .vo-reward-label { font-size:12px; color:var(--text-dim); letter-spacing:2px; }
+    .vo-reward-val { font-family:'Cinzel Decorative',serif; font-size:12px; color:var(--gold-light); letter-spacing:1px; }
+    .xp-bar-wrap {
+      width:100%; height:6px; background:rgba(255,255,255,0.06);
+      border:1px solid rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;
+    }
+    .xp-bar-fill {
+      height:100%; background:linear-gradient(90deg,var(--gold-dim),var(--gold));
+      transition:width 0.8s ease; border-radius:3px;
+    }
+    .vo-bond-bar {
+      width:100%; height:5px; background:rgba(255,255,255,0.06);
+      border:1px solid rgba(139,92,246,0.15); border-radius:3px; overflow:hidden;
+    }
+    .vo-bond-fill {
+      height:100%; background:linear-gradient(90deg,#6b3fa0,#a78bfa);
+      transition:width 0.8s ease; border-radius:3px;
+    }
+    .lvlup-banner {
+      font-family:'Cinzel Decorative',serif; font-size:11px; letter-spacing:3px;
+      color:var(--gold-light); padding:8px 20px; margin-top:8px;
+      border:1px solid rgba(201,168,76,0.3);
+      background:rgba(201,168,76,0.08);
+      animation:fade-in 0.3s ease;
+    }
+  `;
+  document.head.appendChild(s);
+})();
+
+// ── STATUS EFFECTS ──
+const STATUS_DEFS = {
+  burn:   { label:'Burn',   icon:'🔥', color:'#e05533' },
+  poison: { label:'Poison', icon:'☠',  color:'#7ec850' },
+  bleed:  { label:'Bleed',  icon:'🩸', color:'#cc3333' },
+  stun:   { label:'Stun',   icon:'⚡', color:'#f0d060' },
+  slow:   { label:'Slow',   icon:'🐌', color:'#55aadd' },
+  blind:  { label:'Blind',  icon:'🌑', color:'#6b7280' },
+  root:   { label:'Root',   icon:'🌿', color:'#4a9e4a' },
+};
+
+function applyStatus(target, type, dmg, turns) {
+  const def = STATUS_DEFS[type];
+  if (!def) return;
+  const existing = target.statuses.find(s => s.type === type);
+  if (existing) { existing.turns = Math.max(existing.turns, turns); existing.dmg = Math.max(existing.dmg, dmg); }
+  else target.statuses.push({ type, dmg, turns, def });
+}
+
+function hasStatus(target, type) {
+  return (target.statuses || []).some(s => s.type === type && s.turns > 0);
+}
+
+function tickStatuses(obj, name, floatCb) {
+  const next = [];
+  (obj.statuses || []).forEach(s => {
+    if (s.dmg > 0) {
+      obj.hp = Math.max(0, obj.hp - s.dmg);
+      if (floatCb) floatCb(s.dmg, s.def.color);
+    }
+    s.turns--;
+    if (s.turns > 0) next.push(s);
+  });
+  obj.statuses = next;
+}
+
+// ── COMBAT STATE ──
+let combatState = {
+  playerHp:100, playerMaxHp:100,
+  creatureHp:0, creatureMaxHp:0,
+  enemyHp:0, enemyMaxHp:0,
+  energy:3, maxEnergy:3, hand:[], selectedOrb:null, phase:'pick', turn:0,
+  playerDefBonus:0, creatureDefBonus:0, playerStatuses:[], enemyStatuses:[],
+  enemyMoveSet:null, currentMove:null, nextMove:null,
+  autoCreature:true,
+  selectedCreatureCmd:null, creatureActed:false,
+  tugWin:false,
+  zolvrakCharged:false, grumblochSacrifice:false, echolisExhausted:false,
+  lastPlayerDmg:0, playerStyleAgg:0, fullDeck:[],
+};
+
+let combatSettings = { combatLog: true };
+
+// ── ORB COST ──
+function getOrbCost(orb) {
+  if (orb.rarity === 'Legendary') return 3;
+  if (orb.rarity === 'Rare') return 2;
+  return 1;
+}
+
+// ── PLAYER DAMAGE CALC ──
+function calcPlayerDmg(orb, base, allocated, enemyDef) {
+  const atk = base.atk + (allocated.atk || 0);
+  const critChance = (base.crit + (allocated.crit || 0)) / 100;
+  const isCrit = Math.random() < critChance;
+  let rawDmg = parseInt(orb.dmg) || 0;
+  rawDmg = rawDmg + Math.floor(atk * 0.5);
+  rawDmg = Math.max(1, rawDmg - Math.floor((enemyDef || 0) * 0.3));
+  if (isCrit) rawDmg = Math.floor(rawDmg * 1.8);
+  return { dmg: rawDmg, isCrit };
+}
+
+// ── FLOATING DAMAGE NUMBERS ──
+function spawnFloat(amount, color, target) {
+  const el = document.createElement('div');
+  el.className = 'float-dmg';
+  el.textContent = (amount > 0 ? '-' : '+') + Math.abs(amount);
+  el.style.color = color;
+  let x, y;
+  if (target === 'player') { x = 200; y = 300; }
+  else if (target === 'creature') { x = 320; y = 320; }
+  else { x = window.innerWidth - 250; y = 280; }
+  el.style.left = (x + Math.random() * 40 - 20) + 'px';
+  el.style.top = (y + Math.random() * 20 - 10) + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1100);
+}
+
+// ── ENEMY MOVE DATA ──
+const ENEMY_MOVES = {
+  'Ashen Wraith':  { tier:'normal', moves:[
+    { id:'em1', name:'Spectral Slash', dmg:8,  atk:1.0, effect:null,                         qteType:'timing', telegraph:'👻 The wraith raises its ghostly claw...' },
+    { id:'em2', name:'Soul Drain',     dmg:6,  atk:0.8, effect:{type:'slow',dmg:0,turns:2},  qteType:'hold',   telegraph:'💀 Dark energy gathers around the wraith...' },
+  ]},
+  'Iron Golem':    { tier:'normal', moves:[
+    { id:'em3', name:'Iron Smash',     dmg:12, atk:1.2, effect:null,                         qteType:'hold',   telegraph:'🪨 The golem raises its massive fist...' },
+    { id:'em4', name:'Quake Stomp',    dmg:8,  atk:1.0, effect:{type:'stun',dmg:0,turns:1},  qteType:'timing', telegraph:'🪨 The ground trembles beneath the golem...' },
+  ]},
+  'Vine Stalker':  { tier:'normal', moves:[
+    { id:'em5', name:'Vine Lash',      dmg:7,  atk:0.9, effect:{type:'root',dmg:0,turns:1},  qteType:'timing', telegraph:'🌿 Thorned vines coil to strike...' },
+    { id:'em6', name:'Thorn Burst',    dmg:9,  atk:1.0, effect:{type:'poison',dmg:2,turns:2},qteType:'hold',   telegraph:'🌿 The stalker bristles with poisoned thorns...' },
+  ]},
+  'Sand Phantom':  { tier:'normal', moves:[
+    { id:'em7', name:'Sand Blast',     dmg:8,  atk:1.0, effect:{type:'blind',dmg:0,turns:1}, qteType:'timing', telegraph:'🌪 Sand swirls violently around thee...' },
+    { id:'em8', name:'Mirage Strike',  dmg:10, atk:1.1, effect:null,                         qteType:'hold',   telegraph:'🌪 The phantom shimmers and lunges...' },
+  ]},
+  'Mirage Dancer': { tier:'normal', moves:[
+    { id:'em9',  name:'Illusory Cut',  dmg:7,  atk:0.8, effect:{type:'blind',dmg:0,turns:1}, qteType:'timing', telegraph:'✨ Light bends around the dancer...' },
+    { id:'em10', name:'Dazzle Burst',  dmg:6,  atk:0.7, effect:{type:'stun',dmg:0,turns:1},  qteType:'hold',   telegraph:'✨ Blinding radiance gathers...' },
+  ]},
+};
+
+function getEnemyMoves(enemy) {
+  return ENEMY_MOVES[enemy.name] || { tier:'normal', moves:[
+    { id:'default1', name:'Attack', dmg:8, atk:1.0, effect:null, qteType:'timing', telegraph:'⚔ The enemy prepares to attack...' },
+    { id:'default2', name:'Heavy Strike', dmg:12, atk:1.2, effect:null, qteType:'hold', telegraph:'⚔ The enemy winds up a heavy blow...' },
+  ]};
+}
+
+// ── CREATURE AI ──
+let creatureAI = { mood:'calm', missStreak:0, playerStyleAgg:0, lastAction:null };
+
+const CREATURE_PERSONALITIES = {
+  venrik:    { name:'Loyal Guardian',  aggression:0.4, healThreshold:0.4 },
+  zolvrak:   { name:'Reckless Striker',aggression:0.8, healThreshold:0.2 },
+  grumbloch: { name:'Stalwart Shield', aggression:0.2, healThreshold:0.5 },
+  echolis:   { name:'Mystic Support',  aggression:0.3, healThreshold:0.6 },
+};
+
+function getCreatureMoodColor() {
+  const mood = creatureAI.mood;
+  if (mood === 'aggressive') return '#e05555';
+  if (mood === 'defensive') return '#5588dd';
+  if (mood === 'supportive') return '#6ee7b7';
+  return 'var(--gold-dim)'; // calm
+}
+
+function updateCreatureMood(cs) {
+  const hpPct = cs.playerHp / cs.playerMaxHp;
+  if (hpPct < 0.3) creatureAI.mood = 'defensive';
+  else if (cs.lastPlayerDmg > 15) creatureAI.mood = 'aggressive';
+  else if (hpPct < 0.6) creatureAI.mood = 'supportive';
+  else creatureAI.mood = 'calm';
+}
+
+function decideCreatureAction(cs) {
+  const personality = CREATURE_PERSONALITIES[selectedStarter] || CREATURE_PERSONALITIES.venrik;
+  const hpPct = cs.playerHp / cs.playerMaxHp;
+  const starter = STARTERS.find(s => s.id === selectedStarter);
+  if (!starter) return null;
+
+  if (hpPct < personality.healThreshold && Math.random() > 0.3) {
+    return { type:'heal', label:`${starter.name} channels healing energy!` };
+  }
+  if (creatureAI.mood === 'defensive' || Math.random() > (0.3 + personality.aggression)) {
+    return { type:'defend', label:`${starter.name} braces defensively!` };
+  }
+  if (Math.random() < 0.25) {
+    return { type:'poison', label:`${starter.name} uses their special ability!` };
+  }
+  return { type:'attack', label:`${starter.name} strikes the enemy!` };
+}
+
+function resolveCreatureAction(action, cs) {
+  const starter = STARTERS.find(s => s.id === selectedStarter);
+  if (!starter) return;
+  const cAtk = starter.stats.atk + ((starter._tempBoost?.atk) || 0);
+
+  switch(action.type) {
+    case 'attack': {
+      const dmg = Math.max(1, cAtk + randInt(-2, 3) - Math.floor((currentEnemy.def || 4) * 0.3));
+      cs.enemyHp = Math.max(0, cs.enemyHp - dmg);
+      spawnFloat(dmg, '#e07f33', 'enemy');
+      showCombatLog(action.label + ` ${dmg} damage!`, 'dmg');
+      break;
+    }
+    case 'defend': {
+      cs.playerDefBonus += 3;
+      showCombatLog(action.label + ' DEF +3!', 'effect');
+      break;
+    }
+    case 'heal': {
+      const heal = randInt(5, 12);
+      cs.playerHp = Math.min(cs.playerMaxHp, cs.playerHp + heal);
+      mapState.hp = cs.playerHp;
+      spawnFloat(-heal, '#44aa77', 'player');
+      showCombatLog(action.label + ` Healed ${heal} HP!`, 'heal');
+      break;
+    }
+    case 'poison': {
+      const dmg = Math.max(1, Math.floor(cAtk * 0.6));
+      cs.enemyHp = Math.max(0, cs.enemyHp - dmg);
+      const eTarget = { statuses: cs.enemyStatuses };
+      applyStatus(eTarget, 'poison', 2, 2);
+      cs.enemyStatuses = eTarget.statuses;
+      spawnFloat(dmg, '#7ec850', 'enemy');
+      showCombatLog(action.label + ` ${dmg} damage + Poison!`, 'effect');
+      break;
+    }
+  }
+  cs.creatureActed = true;
+}
+
+// ── CREATURE CONTROL POPUP ──
+function showCreatureControlPopup(onChoice) {
+  const starterData = STARTERS.find(s => s.id === selectedStarter);
+  if (!starterData) { onChoice(true); return; }
+  const popup = document.createElement('div');
+  popup.className = 'creature-control-popup';
   popup.innerHTML=`<div class="ccp-panel">
     <div class="panel-corner tl"></div><div class="panel-corner tr"></div><div class="panel-corner bl"></div><div class="panel-corner br"></div>
     <div style="font-size:28px;margin-bottom:10px;">${starterData?.icon||'🐾'}</div>
